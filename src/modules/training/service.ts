@@ -1,6 +1,5 @@
 /**
  * Модуль «Тренировки» (журнал). Владелец exercises, workoutSessions, workoutExercises, workoutSets, personalRecords.
- * Программы и прогрессия — этап 5 (тот же модуль).
  */
 import type { EventBus } from '@/core/events/bus';
 import { atomic } from '@/core/db/atomic';
@@ -159,23 +158,30 @@ export class TrainingService {
   }
 
   /** Начать тренировку. Если уже идёт — вернуть её (одновременно только одна). */
-  async start(userId: string, link: { userProgramId: string; programDayId: string } | null = null): Promise<WorkoutSession> {
-    const existing = await this.active(userId);
-    if (existing) return existing;
+  async start(userId: string, program?: {
+    userProgramId: string;
+    programDayId: string;
+    prepare: (sessionId: string) => Promise<void>;
+  }): Promise<WorkoutSession> {
     const localDate = await this.deps.today(userId);
-    const session = await this.repos.workoutSessions.create({
-      userId,
-      userProgramId: link?.userProgramId ?? null,
-      programDayId: link?.programDayId ?? null,
-      localDate,
-      startedAt: this.now().toISOString(),
-      endedAt: null,
-      status: 'in_progress',
-      sessionRpe: null,
-      note: null,
+    return atomic(this.db, this.bus, async () => {
+      const existing = await this.active(userId);
+      if (existing) return existing;
+      const session = await this.repos.workoutSessions.create({
+        userId,
+        userProgramId: program?.userProgramId ?? null,
+        programDayId: program?.programDayId ?? null,
+        localDate,
+        startedAt: this.now().toISOString(),
+        endedAt: null,
+        status: 'in_progress',
+        sessionRpe: null,
+        note: null,
+      });
+      await this.bus.publish('WorkoutStarted', { sessionId: session.id }, { userId, localDate });
+      if (program) await program.prepare(session.id);
+      return session;
     });
-    await this.bus.publish('WorkoutStarted', { sessionId: session.id }, { userId, localDate });
-    return session;
   }
 
   private async ownedSession(userId: string, sessionId: string): Promise<WorkoutSession> {
@@ -186,12 +192,21 @@ export class TrainingService {
 
   private async blocksOf(sessionId: string): Promise<{ we: WorkoutExercise; sets: WorkoutSet[] }[]> {
     const wes = (await this.repos.workoutExercises.where('sessionId', sessionId)).sort((a, b) => a.order - b.order);
-    const sets = wes.length ? await this.db.workoutSets.where('workoutExerciseId').anyOf(wes.map((w) => w.id)).filter((s) => !s.deletedAt).toArray() : [];
+    const sets = await this.setsFor(wes);
     return wes.map((we) => ({ we, sets: sets.filter((s) => s.workoutExerciseId === we.id).sort((a, b) => a.setIndex - b.setIndex) }));
   }
 
-  /** Все выполненные тренировки пользователя с этим упражнением (кроме excludeSessionId). */
-  /** Тренировки с упражнением, новые первыми. limit — чтобы не читать подходы всей истории, когда нужна только последняя. */
+  private async setsFor(exercises: WorkoutExercise[]): Promise<WorkoutSet[]> {
+    if (!exercises.length) return [];
+    const table = this.db.workoutSets;
+    // Запросы по одному ключу используют IndexedDB getAll вместо курсора anyOf.
+    const groups = await this.db.transaction('r', table, () =>
+      Promise.all(exercises.map((exercise) => table.where('workoutExerciseId').equals(exercise.id).toArray())),
+    );
+    return groups.flat().filter((set) => !set.deletedAt);
+  }
+
+  /** Завершённые тренировки с упражнением, новые первыми. limit ограничивает чтение подходов. */
   private async exerciseSessions(userId: string, exerciseId: string, excludeSessionId?: string, limit = Infinity, from?: LocalDate): Promise<{ session: WorkoutSession; sets: WorkoutSet[] }[]> {
     const wes = await this.repos.workoutExercises.where('exerciseId', exerciseId);
     const sessions = await this.db.workoutSessions.bulkGet([...new Set(wes.map((w) => w.sessionId))]);
@@ -203,7 +218,7 @@ export class TrainingService {
         .map((s) => [s.id, s]),
     );
     const relevant = wes.filter((w) => okSessions.has(w.sessionId));
-    const sets = relevant.length ? await this.db.workoutSets.where('workoutExerciseId').anyOf(relevant.map((w) => w.id)).filter((s) => !s.deletedAt).toArray() : [];
+    const sets = await this.setsFor(relevant);
     const byExercise = new Map<string, WorkoutSet[]>();
     for (const s of sets) {
       const list = byExercise.get(s.workoutExerciseId);
@@ -531,21 +546,27 @@ export class TrainingService {
    * одним проходом по таблицам — быстро даже за год.
    */
   async completedSummaries(userId: string, from: LocalDate, to: LocalDate): Promise<{ sessionId: string; date: LocalDate; volumeKg: number; workingSets: number; exerciseIds: string[]; sessionRpe: number | null }[]> {
-    const sessions = (
-      await this.db.workoutSessions
-        .where('[userId+localDate]')
-        .between([userId, from], [userId, to], true, true)
-        .filter((s) => !s.deletedAt && s.status === 'completed')
-        .toArray()
-    ).sort((a, b) => a.localDate.localeCompare(b.localDate));
+    const sessions = await this.completedBetween(userId, from, to);
     return this.summarize(sessions);
+  }
+
+  async completedDates(userId: string, from: LocalDate, to: LocalDate): Promise<Set<LocalDate>> {
+    return new Set((await this.completedBetween(userId, from, to)).map((session) => session.localDate));
+  }
+
+  private completedBetween(userId: string, from: LocalDate, to: LocalDate): Promise<WorkoutSession[]> {
+    return this.db.workoutSessions
+      .where('[userId+localDate]')
+      .between([userId, from], [userId, to], true, true)
+      .filter((s) => !s.deletedAt && s.status === 'completed')
+      .toArray();
   }
 
   /** Итоги тренировок одним проходом по таблицам: быстро даже за год. Порядок результата — как у sessions. */
   private async summarize(sessions: WorkoutSession[]) {
     if (!sessions.length) return [];
     const wes = await this.db.workoutExercises.where('sessionId').anyOf(sessions.map((s) => s.id)).filter((w) => !w.deletedAt).toArray();
-    const sets = wes.length ? await this.db.workoutSets.where('workoutExerciseId').anyOf(wes.map((w) => w.id)).filter((s) => !s.deletedAt).toArray() : [];
+    const sets = await this.setsFor(wes);
     const exercises = new Map((await this.db.exercises.bulkGet([...new Set(wes.map((w) => w.exerciseId))])).filter((e): e is Exercise => Boolean(e)).map((e) => [e.id, e]));
     const wesOf = new Map<string, WorkoutExercise[]>();
     for (const w of wes) wesOf.set(w.sessionId, [...(wesOf.get(w.sessionId) ?? []), w]);
@@ -579,11 +600,7 @@ export class TrainingService {
 
   /** Рабочие подходы по группам мышц: основная мышца — 1, вспомогательная — 0,5. */
   async muscleSets(userId: string, from: LocalDate, to: LocalDate): Promise<{ group: string; label: string; sets: number }[]> {
-    const sessions = await this.db.workoutSessions
-      .where('[userId+localDate]')
-      .between([userId, from], [userId, to], true, true)
-      .filter((s) => !s.deletedAt && s.status === 'completed')
-      .toArray();
+    const sessions = await this.completedBetween(userId, from, to);
     const totals = new Map<string, number>();
     if (sessions.length) {
       const wes = await this.db.workoutExercises.where('sessionId').anyOf(sessions.map((s) => s.id)).filter((w) => !w.deletedAt).toArray();
@@ -640,7 +657,6 @@ export class TrainingService {
     return out;
   }
 
-  /** Был ли день тренировочным: есть начатая или завершённая тренировка. Используется питанием. */
   /**
    * Тренировочный день для нормы калорий: минимум 3 рабочих подхода за день
    * или одно долгое кардио (там вся работа записана одним подходом).
@@ -678,4 +694,3 @@ function requireForCompletion(s: Pick<WorkoutSet, 'weightKg' | 'reps' | 'duratio
     throw new TrainingError('Укажите дистанцию или время');
   }
 }
-

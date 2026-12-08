@@ -111,7 +111,7 @@ export function InsightsList({ userId, limit, emptyText }: { userId: string; lim
   useEffect(() => {
     const fresh = shown.filter((i) => i.status === 'new').map((i) => i.id);
     if (fresh.length) void analyticsService.markSeen(userId, fresh);
-  }, [shown.map((i) => i.id).join(','), userId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shown.map((i) => i.id).join(','), userId]);
 
   if (!list) return <p className="muted small">Анализируем…</p>;
   if (!shown.length) {

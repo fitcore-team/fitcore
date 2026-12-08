@@ -44,7 +44,6 @@ test.describe('Каркас приложения', () => {
     await expect(dialog.getByRole('button', { name: /Вес/ })).toBeEnabled();
     await expect(dialog.getByRole('button', { name: /Еда/ })).toBeEnabled();
     await expect(dialog.getByRole('button', { name: /Тренировка/ })).toBeEnabled();
-    // все пять быстрых действий работают (этап 6)
     for (const name of [/Самочувствие/, /Замеры/]) await expect(dialog.getByRole('button', { name })).toBeEnabled();
     await page.keyboard.press('Escape');
     await expect(dialog).toBeHidden();

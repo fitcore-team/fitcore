@@ -315,37 +315,38 @@ export class ProgramService {
     const active = await this.active(userId);
     if (!active) throw new ProgramError('Нет активной программы');
     const plan = await this.planForDay(userId, active);
-    return atomic(this.db, this.bus, async () => {
-      const session = await this.training.start(userId, { userProgramId: active.userProgram.id, programDayId: active.nextDay.id });
-      for (let i = 0; i < plan.length; i++) {
-        const { view, suggestion: s } = plan[i]!;
-        const range = view.pe.repsMin === view.pe.repsMax ? `${view.pe.repsMin}` : `${view.pe.repsMin}–${view.pe.repsMax}`;
-        const unit = view.exercise.trackingType === 'time' ? ' сек' : '';
-        const rpe = view.pe.intensityType === 'rpe' && view.pe.intensityValue ? ` @ RPE ${formatNumber(view.pe.intensityValue, 1)}` : '';
-        const we = await this.repos.workoutExercises.create({
-          sessionId: session.id,
-          exerciseId: view.exercise.id,
-          programExerciseId: view.pe.id,
-          order: i,
-          note: `План: ${view.pe.sets}×${range}${unit}${rpe} · отдых ${formatNumber(view.pe.restSec / 60, 1)} мин. ${s.note}`.slice(0, 500),
-        });
-        for (let k = 0; k < s.sets; k++) {
+    return this.training.start(userId, {
+      userProgramId: active.userProgram.id,
+      programDayId: active.nextDay.id,
+      prepare: async (sessionId) => {
+        for (const [order, { view, suggestion: s }] of plan.entries()) {
+          const range = view.pe.repsMin === view.pe.repsMax ? `${view.pe.repsMin}` : `${view.pe.repsMin}–${view.pe.repsMax}`;
           const time = view.exercise.trackingType === 'time';
-          await this.repos.workoutSets.create({
-            workoutExerciseId: we.id,
-            setIndex: k,
-            setType: 'working',
-            weightKg: s.weightKg,
-            reps: time ? null : s.reps,
-            rpe: null,
-            rir: null,
-            durationSec: time ? s.reps : null,
-            distanceM: null,
-            completed: false,
+          const unit = time ? ' сек' : '';
+          const rpe = view.pe.intensityType === 'rpe' && view.pe.intensityValue ? ` @ RPE ${formatNumber(view.pe.intensityValue, 1)}` : '';
+          const we = await this.repos.workoutExercises.create({
+            sessionId,
+            exerciseId: view.exercise.id,
+            programExerciseId: view.pe.id,
+            order,
+            note: `План: ${view.pe.sets}×${range}${unit}${rpe} · отдых ${formatNumber(view.pe.restSec / 60, 1)} мин. ${s.note}`.slice(0, 500),
           });
+          for (let setIndex = 0; setIndex < s.sets; setIndex++) {
+            await this.repos.workoutSets.create({
+              workoutExerciseId: we.id,
+              setIndex,
+              setType: 'working',
+              weightKg: s.weightKg,
+              reps: time ? null : s.reps,
+              rpe: null,
+              rir: null,
+              durationSec: time ? s.reps : null,
+              distanceM: null,
+              completed: false,
+            });
+          }
         }
-      }
-      return session;
+      },
     });
   }
 
@@ -356,7 +357,7 @@ export class ProgramService {
     return new Map(rows.filter((e): e is Exercise => Boolean(e)).map((e) => [e.id, e]));
   }
 
-  /** Превращает завершённую свободную тренировку в свою программу из одного дня (сценарий С4). */
+  /** Превращает завершённую свободную тренировку в программу из одного дня. */
   async saveFromWorkout(userId: string, sessionId: string, name: string): Promise<Program> {
     const view = await this.training.getWorkout(userId, sessionId);
     if (view.session.status !== 'completed') throw new ProgramError('Сначала завершите тренировку');

@@ -3,13 +3,6 @@ import type { Per100 } from '../calc';
 import { MAX_GRAMS } from '../service';
 import { remoteFoodEnabled, requestFoodRecognition } from './remote';
 
-/**
- * Распознавание еды по фото через Claude.
- * Работает там, где площадка даёт доступ к Claude (версия по ссылке, capability `sample`):
- * запрос идёт от аккаунта того, кто открыл приложение, ключи API не нужны.
- * Фото никуда не сохраняется: уходит в запрос и забывается.
- */
-
 export interface PhotoItem {
   name: string;
   grams: number;
@@ -114,7 +107,7 @@ export async function photoAvailable(): Promise<boolean> {
 
 const MAX_SIDE = 1280;
 
-/** Уменьшает снимок: так запрос быстрее, а точность не страдает. Поворот из EXIF учитывается. */
+/** Уменьшает снимок для отправки с учётом ориентации EXIF. */
 export async function compressImage(file: Blob): Promise<Blob> {
   let bitmap: ImageBitmap;
   try {

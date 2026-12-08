@@ -60,7 +60,9 @@ export const progressService = new ProgressService(db, repos, bus, {
     return { sex: s.profile.sex, heightCm: s.profile.heightCm, trainingDaysPerWeek: s.profile.trainingDaysPerWeek, targetWeightKg: s.activeGoal?.targetWeightKg ?? null, since: s.profileHistory.at(-1)!.effectiveFrom };
   },
   nutritionRange: (userId, from, to) => nutritionService.getRange(userId, from, to),
+  loggedDates: (userId, from, to) => nutritionService.loggedDates(userId, from, to),
   workouts: (userId, from, to) => trainingService.completedSummaries(userId, from, to),
+  completedDates: (userId, from, to) => trainingService.completedDates(userId, from, to),
   frequentExercises: (userId, from, to, limit) => trainingService.frequentExercises(userId, from, to, limit),
   exerciseBest: (userId, exerciseId, from) => trainingService.exerciseBest(userId, exerciseId, from),
   checkins: (userId, from, to) => checkinService.range(userId, from, to),

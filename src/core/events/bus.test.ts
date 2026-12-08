@@ -53,34 +53,3 @@ describe('EventBus', () => {
     });
   });
 });
-
-describe('EventBus: придержанные события', () => {
-  it('доставляет после release(true) в исходном порядке', async () => {
-    const bus = new EventBus();
-    const seen: string[] = [];
-    bus.onAny((e) => {
-      seen.push(e.type);
-    });
-    bus.hold();
-    await bus.publish('MealLogged', { mealId: '1' });
-    await bus.publish('CheckinLogged', { checkinId: '2' });
-    expect(seen).toEqual([]);
-    await bus.release(true);
-    expect(seen).toEqual(['MealLogged', 'CheckinLogged']);
-  });
-
-  it('отбрасывает при release(false); вложенные hold отпускаются по внешнему', async () => {
-    const bus = new EventBus();
-    const handler = vi.fn();
-    bus.onAny(handler);
-    bus.hold();
-    bus.hold();
-    await bus.publish('MealLogged', { mealId: '1' });
-    await bus.release(true); // внутренний — ещё рано
-    expect(handler).not.toHaveBeenCalled();
-    await bus.release(false); // внешний — откат
-    expect(handler).not.toHaveBeenCalled();
-    await bus.publish('MealLogged', { mealId: '2' });
-    expect(handler).toHaveBeenCalledOnce();
-  });
-});

@@ -11,17 +11,15 @@ import { TABLE_NAMES } from './tables';
  * сетевые запросы и таймеры внутри транзакции её закроют.
  */
 export async function atomic<T>(db: FitDB, bus: EventBus, fn: () => Promise<T>): Promise<T> {
-  bus.hold();
-  let committed = false;
-  try {
-    const result = await db.transaction(
-      'rw',
-      TABLE_NAMES.map((n) => db.table(n)),
-      fn,
-    );
-    committed = true;
-    return result;
-  } finally {
-    await bus.release(committed);
-  }
+  let deliver: (() => Promise<void>) | undefined;
+  const result = await db.transaction(
+    'rw',
+    TABLE_NAMES.map((n) => db.table(n)),
+    async (transaction) => {
+      deliver = bus.defer(transaction);
+      return fn();
+    },
+  );
+  await deliver?.();
+  return result;
 }

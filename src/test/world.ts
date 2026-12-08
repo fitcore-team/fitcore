@@ -49,7 +49,9 @@ export async function createWorld(startDate: LocalDate = '2026-10-01') {
       return s ? { sex: s.profile.sex, heightCm: s.profile.heightCm, trainingDaysPerWeek: s.profile.trainingDaysPerWeek, targetWeightKg: s.activeGoal?.targetWeightKg ?? null, since: s.profileHistory.at(-1)!.effectiveFrom } : null;
     },
     nutritionRange: (u, f, t) => nutrition.getRange(u, f, t),
+    loggedDates: (u, f, t) => nutrition.loggedDates(u, f, t),
     workouts: (u, f, t) => training.completedSummaries(u, f, t),
+    completedDates: (u, f, t) => training.completedDates(u, f, t),
     frequentExercises: (u, f, t, l) => training.frequentExercises(u, f, t, l),
     exerciseBest: (u, id, from) => training.exerciseBest(u, id, from),
     checkins: (u, f, t) => checkins.range(u, f, t),

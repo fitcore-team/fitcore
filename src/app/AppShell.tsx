@@ -1,7 +1,7 @@
 import { Suspense, useEffect, useState } from 'react';
 import { NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { Icon, type IconName } from '@/ui/icons';
-import { Sheet, StageBadge } from '@/ui/components';
+import { Sheet } from '@/ui/components';
 import { WeightSheet } from '@/modules/profile/sheets';
 import { AddFoodSheet } from '@/modules/nutrition/AddFoodSheet';
 import { RestTimerBar, RestTimerProvider } from '@/modules/training/RestTimer';
@@ -21,13 +21,12 @@ const NAV: { to: string; label: string; icon: IconName }[] = [
 
 type QuickAction = 'weight' | 'food' | 'workout' | 'checkin' | 'measure';
 
-/** Действия кнопки «+». Неготовые показывают, на каком этапе появятся. */
-const QUICK_ADD: { label: string; icon: IconName; stage: number; action?: QuickAction }[] = [
-  { label: 'Еда', icon: 'food', stage: 3, action: 'food' },
-  { label: 'Тренировка', icon: 'training', stage: 4, action: 'workout' },
-  { label: 'Вес', icon: 'scale', stage: 2, action: 'weight' },
-  { label: 'Самочувствие', icon: 'heart', stage: 6, action: 'checkin' },
-  { label: 'Замеры', icon: 'ruler', stage: 6, action: 'measure' },
+const QUICK_ADD: { label: string; icon: IconName; action: QuickAction }[] = [
+  { label: 'Еда', icon: 'food', action: 'food' },
+  { label: 'Тренировка', icon: 'training', action: 'workout' },
+  { label: 'Вес', icon: 'scale', action: 'weight' },
+  { label: 'Самочувствие', icon: 'heart', action: 'checkin' },
+  { label: 'Замеры', icon: 'ruler', action: 'measure' },
 ];
 
 export function AppShell() {
@@ -73,21 +72,20 @@ export function AppShell() {
         <div className="quick-grid">
           {QUICK_ADD.map((a) => (
             <button
-              key={a.label}
+              key={a.action}
               type="button"
               className="quick-item"
-              disabled={!a.action}
-              title={a.action ? undefined : `Появится на этапе ${a.stage}`}
               onClick={() => {
                 setQuickOpen(false);
                 if (a.action === 'workout') {
                   void trainingService.start(userId).then((s) => navigate(`/training/workout/${s.id}`));
-                } else if (a.action) setAction(a.action);
+                } else {
+                  setAction(a.action);
+                }
               }}
             >
               <Icon name={a.icon} size={26} />
               <span>{a.label}</span>
-              {!a.action && <StageBadge stage={a.stage} />}
             </button>
           ))}
         </div>

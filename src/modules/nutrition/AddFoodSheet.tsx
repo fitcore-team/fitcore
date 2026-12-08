@@ -39,8 +39,7 @@ function AddFood({ onClose, userId, date, initialMeal }: { onClose: () => void; 
   const [debounced, setDebounced] = useState('');
   const [selected, setSelectedRaw] = useState<{ option: FoodOption; portions: FoodPortion[] } | null>(null);
 
-  // Порции загружаем ДО показа шага с количеством: поле сразу открывается с готовым значением.
-  // (Раньше вес подставлялся позже, когда порции догружались, и мог «склеиться» с вводом: «200200».)
+  // Загружаем порции перед показом поля веса, чтобы подстановка не прерывала ввод.
   async function select(option: FoodOption | null) {
     if (!option) return setSelectedRaw(null);
     const portions = option.kind === 'food' ? await nutritionService.getPortions(option.id) : [];

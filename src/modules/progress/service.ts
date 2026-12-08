@@ -35,7 +35,9 @@ export interface ProgressDeps {
   today(userId: string): Promise<LocalDate>;
   profile(userId: string): Promise<ProgressProfile | null>;
   nutritionRange(userId: string, from: LocalDate, to: LocalDate): Promise<RangeDay[]>;
+  loggedDates(userId: string, from: LocalDate, to: LocalDate): Promise<Set<LocalDate>>;
   workouts(userId: string, from: LocalDate, to: LocalDate): Promise<WorkoutSummaryLite[]>;
+  completedDates(userId: string, from: LocalDate, to: LocalDate): Promise<Set<LocalDate>>;
   frequentExercises(userId: string, from: LocalDate, to: LocalDate, limit: number): Promise<Exercise[]>;
   exerciseBest(userId: string, exerciseId: string, from?: LocalDate): Promise<{ date: LocalDate; bestE1rm: number | null }[]>;
   checkins(userId: string, from: LocalDate, to: LocalDate): Promise<DailyCheckin[]>;
@@ -159,15 +161,13 @@ export class ProgressService {
   /** Регулярность: отметки по дням и серии. */
   async regularity(userId: string, period: Period) {
     const today = await this.deps.today(userId);
-    const [food, workouts, checkins, weight, profile] = await Promise.all([
-      this.deps.nutritionRange(userId, period.from, period.to),
-      this.deps.workouts(userId, period.from, period.to),
+    const [foodDays, trained, checkins, weight, profile] = await Promise.all([
+      this.deps.loggedDates(userId, period.from, period.to),
+      this.deps.completedDates(userId, period.from, period.to),
       this.deps.checkins(userId, period.from, period.to),
       this.weight.entries(userId),
       this.deps.profile(userId),
     ]);
-    const foodDays = new Set(food.filter((d) => d.logged).map((d) => d.date));
-    const trained = new Set(workouts.map((w) => w.date));
     const checked = new Set(checkins.map((c) => c.localDate));
     const weighed = new Set(weight.map((w) => w.localDate));
     const days: DayMark[] = dateRange(period.from, period.to).map((date) => ({

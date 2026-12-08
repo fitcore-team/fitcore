@@ -1,5 +1,5 @@
 /**
- * Единые схемы данных (Zod) — источник истины для типов, форм, БД и будущего API.
+ * Схемы Zod для проверки записей и вывода типов TypeScript.
  * Соответствуют документу docs/02-DATABASE.md.
  */
 import { z } from 'zod';
@@ -25,7 +25,6 @@ const userScoped = baseEntity.extend({ userId: zId });
 const ownable = baseEntity.extend({ ownerUserId: zId.nullable() });
 
 export type BaseEntity = z.infer<typeof baseEntity>;
-export const BASE_FIELDS = ['id', 'createdAt', 'updatedAt', 'deletedAt'] as const;
 
 // ───────────────────────── Справочники значений ─────────────────────────
 
@@ -403,21 +402,17 @@ export type RecipeIngredient = z.infer<typeof RecipeIngredientSchema>;
 export type Meal = z.infer<typeof MealSchema>;
 export type MealItem = z.infer<typeof MealItemSchema>;
 export type MealTemplate = z.infer<typeof MealTemplateSchema>;
-export type MealTemplateItem = z.infer<typeof MealTemplateItemSchema>;
 export type Exercise = z.infer<typeof ExerciseSchema>;
 export type Program = z.infer<typeof ProgramSchema>;
 export type ProgramDay = z.infer<typeof ProgramDaySchema>;
 export type ProgramExercise = z.infer<typeof ProgramExerciseSchema>;
-export type ProgressionRule = z.infer<typeof ProgressionRuleSchema>;
 export type UserProgram = z.infer<typeof UserProgramSchema>;
 export type WorkoutSession = z.infer<typeof WorkoutSessionSchema>;
 export type WorkoutExercise = z.infer<typeof WorkoutExerciseSchema>;
 export type WorkoutSet = z.infer<typeof WorkoutSetSchema>;
 export type PersonalRecord = z.infer<typeof PersonalRecordSchema>;
 export type BodyMetric = z.infer<typeof BodyMetricSchema>;
-export type ProgressPhoto = z.infer<typeof ProgressPhotoSchema>;
 export type DailyCheckin = z.infer<typeof DailyCheckinSchema>;
 export type DailySummary = z.infer<typeof DailySummarySchema>;
 export type Insight = z.infer<typeof InsightSchema>;
 export type ActivityLogEntry = z.infer<typeof ActivityLogSchema>;
-export type AppMeta = z.infer<typeof AppMetaSchema>;

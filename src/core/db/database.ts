@@ -19,7 +19,7 @@ type Tables = { [K in TableName]: Table<RowOf<K>, string> };
 
 export type FitDB = Dexie & Tables;
 
-/** Схема версии 1 (этапы 1–2). Заморожена. */
+/** Исходная схема IndexedDB. Изменения добавляются новыми миграциями. */
 export const V1_STORES: Record<string, string> = {
   users: 'id',
   userProfiles: 'id, userId, [userId+effectiveFrom]',
@@ -53,7 +53,7 @@ export const V1_STORES: Record<string, string> = {
 function applyMigrations(db: Dexie): void {
   db.version(1).stores(V1_STORES);
 
-  // v2 (этап 3): категории продуктов, шаблоны приёмов пищи
+  // v2: категории продуктов и шаблоны приёмов пищи
   db.version(2)
     .stores({
       foods: TABLES.foods.indexes,

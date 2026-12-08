@@ -141,9 +141,9 @@ describe('TrainingService', () => {
 
   it('одна активная тренировка; начатая без подходов не считается тренировочным днём', async () => {
     expect(await svc.isTrainingDay(U, today)).toBe(false);
-    const a = await svc.start(U);
-    const b = await svc.start(U);
+    const [a, b] = await Promise.all([svc.start(U), svc.start(U)]);
     expect(b.id).toBe(a.id);
+    expect(await repos.workoutSessions.count()).toBe(1);
     expect((await svc.active(U))!.id).toBe(a.id);
     expect(await svc.isTrainingDay(U, today)).toBe(false);
   });

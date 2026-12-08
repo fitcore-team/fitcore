@@ -19,7 +19,7 @@ export const ACTIVITY_FACTORS: Record<ActivityLevel, number> = {
 
 /**
  * Расход на силовую тренировку ≈ 3,5 ккал на кг массы тела
- * (~1 час, MET ≈ 4,5 за вычетом покоя). Уточнится по реальным тренировкам на этапе 7.
+ * (~1 час, MET ≈ 4,5 за вычетом покоя).
  */
 export const TRAINING_KCAL_PER_KG = 3.5;
 

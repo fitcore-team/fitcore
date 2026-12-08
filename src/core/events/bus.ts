@@ -1,3 +1,4 @@
+import Dexie, { type Transaction } from 'dexie';
 import { nowIso, toLocalDate } from '../time/dates';
 import type { DomainEvent, DomainEventMap, DomainEventType } from './types';
 
@@ -16,8 +17,7 @@ export class EventBus {
   private handlers = new Map<DomainEventType, Set<AnyHandler>>();
   private wildcard = new Set<AnyHandler>();
   private onError: (err: unknown, event: DomainEvent) => void;
-  private holdDepth = 0;
-  private held: DomainEvent[] = [];
+  private pending = new WeakMap<Transaction, DomainEvent[]>();
 
   constructor(onError?: (err: unknown, event: DomainEvent) => void) {
     this.onError = onError ?? ((err, event) => console.error(`[EventBus] ошибка подписчика ${event.type}`, err));
@@ -53,29 +53,31 @@ export class EventBus {
       occurredAt,
       localDate: opts.localDate ?? toLocalDate(occurredAt),
     };
-    if (this.holdDepth > 0) {
-      this.held.push(event as DomainEvent);
+    const queue = this.findQueue(Dexie.currentTransaction);
+    if (queue) {
+      queue.push(event as DomainEvent);
       return { delivered: 0, failed: 0 };
     }
     return this.deliver(event as DomainEvent);
   }
 
-  /**
-   * Придержать события до конца атомарной операции (см. core/db/atomic.ts):
-   * подписчики не должны видеть данные, которые ещё могут откатиться.
-   */
-  hold(): void {
-    this.holdDepth++;
+  private findQueue(transaction: Transaction | undefined): DomainEvent[] | undefined {
+    for (let scope = transaction; scope; scope = scope.parent) {
+      const queue = this.pending.get(scope);
+      if (queue) return queue;
+    }
+    return undefined;
   }
 
-  /** Отпустить придержанные события: deliver=true — доставить, false — отбросить (операция откатилась). */
-  async release(deliver: boolean): Promise<void> {
-    this.holdDepth = Math.max(0, this.holdDepth - 1);
-    if (this.holdDepth > 0) return;
-    const queue = this.held;
-    this.held = [];
-    if (!deliver) return;
-    for (const event of queue) await this.deliver(event);
+  /** Вложенные операции используют очередь внешней транзакции. */
+  defer(transaction: Transaction): (() => Promise<void>) | undefined {
+    if (this.findQueue(transaction)) return undefined;
+    const queue: DomainEvent[] = [];
+    this.pending.set(transaction, queue);
+    return async () => {
+      if (!this.pending.delete(transaction)) return;
+      for (const event of queue) await this.deliver(event);
+    };
   }
 
   private async deliver(event: DomainEvent): Promise<PublishResult> {
@@ -94,8 +96,7 @@ export class EventBus {
   clear(): void {
     this.handlers.clear();
     this.wildcard.clear();
-    this.held = [];
-    this.holdDepth = 0;
+    this.pending = new WeakMap();
   }
 }
 

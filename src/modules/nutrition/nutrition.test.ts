@@ -123,6 +123,17 @@ describe('NutritionService', () => {
     expect((await repos.meals.getAll()).map((m) => m.mealType)).toEqual(['dinner']);
   });
 
+  it('сохраняет и новый вес, и новый приём при параллельных правках порции', async () => {
+    const item = await add(100);
+    await Promise.all([
+      svc.updateEntry(U, item.id, { grams: 250 }),
+      svc.updateEntry(U, item.id, { mealType: 'dinner' }),
+    ]);
+    const day = await svc.getDay(U, today);
+    expect(day.meals.find((m) => m.mealType === 'dinner')!.items[0]).toMatchObject({ grams: 250, kcal: 275 });
+    expect((await repos.meals.getAll()).map((m) => m.mealType)).toEqual(['dinner']);
+  });
+
   it('удаление: пустой приём пищи удаляется, событие MealDeleted', async () => {
     const deleted = vi.fn();
     bus.on('MealDeleted', deleted);

@@ -3,28 +3,24 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useDbQuery } from '@/app/useDbQuery';
 import { Button, Card, PageHeader } from '@/ui/components';
-import { nutritionService } from '@/app/services';
+import { checkinService, nutritionService, trainingService } from '@/app/services';
 import { DaySummary } from './NutritionPage';
 import { AddFoodSheet } from '@/modules/nutrition/AddFoodSheet';
-import { trainingService } from '@/app/services';
 import { StartWorkoutButton } from './TrainingPage';
 import { ProgramTodayCard } from '@/modules/training/programs/ui';
 import { InsightsCard } from '@/modules/analytics/InsightCard';
-import { checkinService } from '@/app/services';
 import { CheckinSheet } from '@/modules/progress/sheets';
 import { formatNumber as fmt } from '@/core/calc/units';
 import { Icon } from '@/ui/icons';
 import { formatRuDate } from '@/core/time/dates';
-import { formatNumber } from '@/core/calc/units';
 import { useProfileState } from '@/app/hooks';
 import { useUserId } from '@/app/RequireUser';
 import { WeightSheet } from '@/modules/profile/sheets';
 
-/** Главный экран: питание за день против нормы, вес и тренд. Тренировки подключатся на этапах 4–5. */
 function GoalLine(p: { currentKg: number; targetKg: number | null; weeklyRateKg: number | null; today: string }) {
   const f = forecastGoal(p);
   if (!f || p.targetKg === null) return null;
-  const target = `${formatNumber(p.targetKg, 1)} кг`;
+  const target = `${fmt(p.targetKg, 1)} кг`;
   if (f.state === 'reached') return <p className="small" data-testid="goal-forecast">Цель {target} достигнута.</p>;
   const sameYear = f.date.slice(0, 4) === p.today.slice(0, 4);
   const when = new Date(`${f.date}T00:00:00Z`).toLocaleDateString('ru-RU', { timeZone: 'UTC', day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) });
@@ -78,15 +74,15 @@ export function TodayPage() {
           {weight.latest ? (
             <>
               <p className="big-line" data-testid="today-weight-value">
-                {formatNumber(weight.latest.value, 1)} кг
+                {fmt(weight.latest.value, 1)} кг
               </p>
               <GoalLine currentKg={weight.trendKg ?? weight.latest.value} targetKg={state.activeGoal?.targetWeightKg ?? null} weeklyRateKg={rate} today={today} />
               <p className="muted small">
                 {weight.entries.length > 1 && weight.trendKg !== null ? (
                   <>
-                    Тренд {formatNumber(weight.trendKg, 1)} кг
+                    Тренд {fmt(weight.trendKg, 1)} кг
                     {rate !== null && Math.abs(rate) >= 0.05 && (
-                      <> · {rate < 0 ? '↓' : '↑'} {formatNumber(Math.abs(rate), 1)} кг/нед</>
+                      <> · {rate < 0 ? '↓' : '↑'} {fmt(Math.abs(rate), 1)} кг/нед</>
                     )}
                   </>
                 ) : (
@@ -111,7 +107,6 @@ export function TodayPage() {
   );
 }
 
-/** Тренировка дня: идёт / выполнена / начать. Программы появятся на этапе 5. */
 function TodayWorkoutCard({ userId, date }: { userId: string; date: string }) {
   const info = useDbQuery(async () => {
     const sessions = await trainingService.sessionsOn(userId, date);
@@ -146,7 +141,6 @@ function TodayWorkoutCard({ userId, date }: { userId: string; date: string }) {
   );
 }
 
-/** Самочувствие за сегодня: 10 секунд утром. */
 function CheckinCard({ userId, date }: { userId: string; date: string }) {
   const c = useDbQuery(() => checkinService.get(userId, date), [userId, date]);
   const [open, setOpen] = useState(false);

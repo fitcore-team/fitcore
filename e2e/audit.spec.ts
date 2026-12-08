@@ -17,7 +17,7 @@ async function logBuckwheat(page: Page, meal = 'Обед') {
 
 test.describe('Аудит', () => {
   test('приложение открыто через полночь: новая запись попадает в новый день', async ({ page }) => {
-    await page.clock.install({ time: new Date('2026-11-04T23:50:00') });
+    await page.clock.install({ time: new Date('2026-11-04T23:50:00+03:00') });
     await onboard(page);
     await goTo(page, 'Питание');
     await expect(page.getByTestId('diary-date')).toHaveText('Сегодня');

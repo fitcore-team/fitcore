@@ -135,10 +135,9 @@ describe('запись на программу', () => {
   it('максимум оценивается по истории, если не указан', async () => {
     // сделать свободную тренировку с жимом — появится история
     const s = await training.start(U);
-    const we = await training.addExercise(U, s.id, await exId('Жим штанги лёжа'));
+    await training.addExercise(U, s.id, await exId('Жим штанги лёжа'));
     const set = (await training.getWorkout(U, s.id)).blocks[0]!.sets[0]!;
     await training.updateSet(U, set.id, { weightKg: 100, reps: 5, completed: true });
-    void we;
     await training.finish(U, s.id);
     const sug = await programs.suggestedMaxes(U, await pid('pl_peak12'));
     expect(sug[await exId('Жим штанги лёжа')]).toBe(103); // 114,6 × 0,9 = 103,1 → 103
@@ -149,7 +148,8 @@ describe('запись на программу', () => {
 describe('тренировка по программе', () => {
   it('день программы → упражнения с планом и подходами; после завершения — следующий день', async () => {
     await programs.enroll(U, await pid('start_ab'));
-    const s = await programs.startWorkout(U);
+    const [s, sameSession] = await Promise.all([programs.startWorkout(U), programs.startWorkout(U)]);
+    expect(sameSession.id).toBe(s.id);
     expect(s.userProgramId).not.toBeNull();
     const view = await training.getWorkout(U, s.id);
     expect(view.blocks.map((b) => b.exercise.name)).toEqual(['Приседания со штангой', 'Жим штанги лёжа', 'Тяга штанги в наклоне', 'Румынская тяга со штангой', 'Планка']);

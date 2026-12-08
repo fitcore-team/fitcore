@@ -1,18 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import Dexie from 'dexie';
 
-/**
- * Реактивное чтение из БД.
- *
- * Почему не useLiveQuery из dexie-react-hooks: он отслеживает, какие данные прочитаны, через
- * «зону» выполнения Dexie. В наших сервисах много вложенных async-функций, и после нескольких
- * await зона теряется — экран переставал обновляться после записи.
- *
- * Здесь проще и надёжнее: любой зафиксированный коммит в БД (событие storagemutated, в том числе
- * из другой вкладки) перезапускает все активные запросы. Данных локально немного, запись — по
- * действию пользователя, так что это дёшево.
- */
-
 let version = 0;
 const listeners = new Set<() => void>();
 let subscribed = false;
@@ -41,7 +29,7 @@ function subscribe(cb: () => void) {
 
 const getVersion = () => version;
 
-/** Номер «версии» БД: меняется после каждого коммита. */
+/** Счётчик обновлений после одной или нескольких записей, в том числе из другой вкладки. */
 export function useDbVersion(): number {
   return useSyncExternalStore(subscribe, getVersion, getVersion);
 }
@@ -69,7 +57,6 @@ export function useDbQuery<T>(querier: () => Promise<T>, deps: unknown[]): T | u
       cancelled = true;
     };
     // querier меняется на каждом рендере — зависимости передаёт вызывающий
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [depsKey, v]);
 
   // при смене зависимостей (другой день, другая тренировка) не показываем чужие данные

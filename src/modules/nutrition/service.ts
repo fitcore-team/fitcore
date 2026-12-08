@@ -143,15 +143,26 @@ export class NutritionService {
     };
   }
 
-  async getRange(userId: string, from: LocalDate, to: LocalDate): Promise<RangeDay[]> {
+  private async itemsByDate(userId: string, from: LocalDate, to: LocalDate): Promise<Map<LocalDate, MealItem[]>> {
     const meals = await this.mealsBetween(userId, from, to);
     const items = await this.itemsOf(meals.map((m) => m.id));
     const dateOfMeal = new Map(meals.map((m) => [m.id, m.localDate]));
     const byDate = new Map<string, MealItem[]>();
     for (const i of items) {
       const d = dateOfMeal.get(i.mealId)!;
-      byDate.set(d, [...(byDate.get(d) ?? []), i]);
+      const list = byDate.get(d);
+      if (list) list.push(i);
+      else byDate.set(d, [i]);
     }
+    return byDate;
+  }
+
+  async loggedDates(userId: string, from: LocalDate, to: LocalDate): Promise<Set<LocalDate>> {
+    return new Set((await this.itemsByDate(userId, from, to)).keys());
+  }
+
+  async getRange(userId: string, from: LocalDate, to: LocalDate): Promise<RangeDay[]> {
+    const byDate = await this.itemsByDate(userId, from, to);
     return Promise.all(
       dateRange(from, to).map(async (date) => {
         const list = byDate.get(date) ?? [];
@@ -354,9 +365,9 @@ export class NutritionService {
 
   /** Изменить вес порции и/или перенести в другой приём пищи. КБЖУ пересчитываются из снимка. */
   async updateEntry(userId: string, itemId: string, patch: { grams?: number; mealType?: MealTypeKey }): Promise<void> {
-    const { item, meal } = await this.ownedItem(userId, itemId);
     if (patch.grams !== undefined) this.checkGrams(patch.grams);
     await atomic(this.db, this.bus, async () => {
+      const { item, meal } = await this.ownedItem(userId, itemId);
       let mealId = item.mealId;
       if (patch.mealType && patch.mealType !== meal.mealType) {
         mealId = (await this.mealFor(userId, meal.localDate, patch.mealType)).id;
@@ -369,8 +380,8 @@ export class NutritionService {
   }
 
   async removeEntry(userId: string, itemId: string): Promise<void> {
-    const { meal } = await this.ownedItem(userId, itemId);
     await atomic(this.db, this.bus, async () => {
+      const { meal } = await this.ownedItem(userId, itemId);
       await this.repos.mealItems.softDelete(itemId);
       const emptied = await this.cleanupMeal(meal.id);
       await this.bus.publish(emptied ? 'MealDeleted' : 'MealEdited', { mealId: meal.id }, { userId, localDate: meal.localDate });

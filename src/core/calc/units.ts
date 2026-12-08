@@ -2,12 +2,9 @@
 export type UnitSystem = 'metric' | 'imperial';
 
 const LB_PER_KG = 2.2046226218;
-const CM_PER_IN = 2.54;
 
 export const kgToLb = (kg: number) => kg * LB_PER_KG;
 export const lbToKg = (lb: number) => lb / LB_PER_KG;
-export const cmToIn = (cm: number) => cm / CM_PER_IN;
-export const inToCm = (inch: number) => inch * CM_PER_IN;
 
 export function round(value: number, digits = 1): number {
   const k = 10 ** digits;

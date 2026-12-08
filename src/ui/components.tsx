@@ -154,11 +154,6 @@ export function EmptyState({ icon, title, text, children }: { icon: IconName; ti
   );
 }
 
-// ───────── Метка этапа ─────────
-export function StageBadge({ stage }: { stage: number }) {
-  return <span className="badge">Этап {stage}</span>;
-}
-
 // ───────── Нижняя шторка (модальное окно) ─────────
 export function Sheet({ open, onClose, title, children }: { open: boolean; onClose: () => void; title: string; children: ReactNode }) {
   const ref = useRef<HTMLDivElement>(null);

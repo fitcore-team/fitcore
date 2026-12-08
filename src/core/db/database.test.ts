@@ -5,6 +5,7 @@ import { createDatabase, SCHEMA_VERSION, type FitDB } from './database';
 import { getMeta, recentActivity, setMeta } from './meta';
 import { createRepositories, NotFoundError, ValidationError, type Repositories } from './repository';
 import { TABLES, TABLE_NAMES } from './tables';
+import { atomic } from './atomic';
 
 let db: FitDB;
 let bus: EventBus;
@@ -27,6 +28,43 @@ afterEach(async () => {
 
 const newUser = () =>
   repos.users.create({ displayName: 'Олег', email: null, locale: 'ru', unitSystem: 'metric', timezone: 'Europe/Moscow' });
+
+describe('события транзакций', () => {
+  it('доставляет события вложенной операции по порядку после фиксации внешней', async () => {
+    const seen: string[] = [];
+    bus.on('EntityCreated', (event) => {
+      seen.push(event.payload.entityId);
+    });
+
+    const ids = await atomic(db, bus, async () => {
+      const first = await newUser();
+      const second = await atomic(db, bus, newUser);
+      const third = await newUser();
+      expect(seen).toEqual([]);
+      return [first.id, second.id, third.id];
+    });
+    expect(seen).toEqual(ids);
+  });
+
+  it('доставляет события успешной записи, даже если параллельная операция откатилась', async () => {
+    const seen: string[] = [];
+    bus.on('EntityCreated', (event) => {
+      seen.push(event.payload.entityId);
+    });
+
+    const committed = atomic(db, bus, async () => atomic(db, bus, newUser));
+    const rejected = atomic(db, bus, async () => {
+      await newUser();
+      throw new Error('откат');
+    });
+    const [user, failed] = await Promise.allSettled([committed, rejected]);
+
+    expect(user.status).toBe('fulfilled');
+    expect(failed).toMatchObject({ status: 'rejected', reason: { message: 'откат' } });
+    expect(seen).toEqual((await repos.users.getAll()).map((row) => row.id));
+    expect(seen).toHaveLength(1);
+  });
+});
 
 describe('схема БД', () => {
   it('все таблицы из реестра созданы', () => {
