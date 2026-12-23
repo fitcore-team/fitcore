@@ -8,7 +8,6 @@ import { parseDecimal } from '../profile/validation';
 import { MEAL_LABEL, MEAL_ORDER, defaultMealType, scale, type MealTypeKey } from './calc';
 import { FoodForm } from './FoodForm';
 import { PhotoFood } from './photo/PhotoFood';
-import { photoAvailable } from './photo/recognize';
 import { getFoodAccessCode, remoteFoodEnabled, setFoodAccessCode } from './photo/remote';
 import { MAX_GRAMS, type FoodOption } from './service';
 import type { FoodPortion } from '@/core/db/schemas';
@@ -59,7 +58,6 @@ function AddFood({ onClose, userId, date, initialMeal }: { onClose: () => void; 
     [userId, debounced],
   );
 
-  const [canPhoto, setCanPhoto] = useState(false);
   const [code, setCode] = useState(getFoodAccessCode);
   const [enteringCode, setEnteringCode] = useState(false);
   const codeValid = /^[A-Za-z0-9_-]{1,128}$/.test(code.trim());
@@ -72,14 +70,6 @@ function AddFood({ onClose, userId, date, initialMeal }: { onClose: () => void; 
     setDescription(null);
   };
   const photoInput = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    let alive = true;
-    void photoAvailable().then((ok) => alive && setCanPhoto(ok));
-    return () => {
-      alive = false;
-    };
-  }, []);
 
   const title = photo ? 'Еда по фото' : description ? 'Еда словами' : creating ? 'Новый продукт' : selected ? selected.option.name : 'Добавить еду';
 
@@ -129,7 +119,7 @@ function AddFood({ onClose, userId, date, initialMeal }: { onClose: () => void; 
         />
       ) : (
         <div className="sheet-form">
-          {canPhoto && remoteFoodEnabled && (
+          {remoteFoodEnabled && (
             enteringCode ? (
               <form className="btn-row tight" onSubmit={(event) => {
                 event.preventDefault();
@@ -155,9 +145,9 @@ function AddFood({ onClose, userId, date, initialMeal }: { onClose: () => void; 
               </Button>
             )
           )}
-          {canPhoto && (!remoteFoodEnabled || (!enteringCode && getFoodAccessCode())) && (
+          {remoteFoodEnabled && !enteringCode && getFoodAccessCode() && (
             <>
-              {remoteFoodEnabled && <p className="muted small">Для оценки фото или описание отправляется в Cloudflare Workers AI.</p>}
+              <p className="muted small">Для оценки фото или описание отправляется в Cloudflare Workers AI.</p>
               <div className="btn-row tight">
                 <Button variant="secondary" icon="camera" onClick={() => photoInput.current?.click()}>
                   Еда по фото

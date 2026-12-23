@@ -26,6 +26,7 @@ export default defineConfig({
   webServer: {
     command: `npm run build && npx vite preview --port ${PORT} --strictPort`,
     url: `http://127.0.0.1:${PORT}`,
+    env: { VITE_FOOD_RECOGNITION_URL: '/__test/recognize-food' },
     reuseExistingServer: false,
     timeout: 120_000,
   },

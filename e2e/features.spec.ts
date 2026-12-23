@@ -1,3 +1,4 @@
+import { stubFoodRecognition, unlockFoodRecognition } from './helpers';
 import { expect, test, type Page } from '@playwright/test';
 import { goTo, onboard } from './helpers';
 
@@ -88,23 +89,15 @@ test.describe('Новые функции', () => {
     await expect(page.getByTestId('muscle-volume').locator('li').filter({ hasText: 'Грудь' })).toContainText('1');
   });
 
-  test('еда словами: описание уходит в Claude без картинки', async ({ page }) => {
-    await page.addInitScript(() => {
-      const w = window as unknown as Record<string, unknown>;
-      const calls: unknown[] = [];
-      w.__calls = calls;
-      const api = {
-        limits: async () => ({ images: { maxCount: 5, maxInputBytes: 1e7, mediaTypes: ['image/jpeg'] } }),
-        json: async (prompt: string, o: { images?: Blob[] }) => {
-          calls.push({ prompt, hasImages: Boolean(o.images) });
-          return { items: [{ name: 'Яйцо варёное', grams: 110, kcal100: 155, protein100: 12.6, fat100: 10.6, carbs100: 1.1 }], note: null };
-        },
-      };
-      w.claude = { use: async (n: string) => (n === 'sample' ? api : null) };
-    });
+  test('еда словами отправляется в сервис без изображения', async ({ page }) => {
+    const calls = await stubFoodRecognition(page, [{
+      items: [{ name: 'Яйцо варёное', grams: 110, kcal100: 155, protein100: 12.6, fat100: 10.6, carbs100: 1.1 }],
+      note: null,
+    }]);
     await onboard(page);
     await goTo(page, 'Питание');
     await page.getByRole('button', { name: 'Добавить: Завтрак' }).click();
+    await unlockFoodRecognition(page);
     await page.getByRole('button', { name: 'Описать словами' }).click();
     await page.getByLabel('Что вы съели').fill('два яйца');
     await page.getByRole('button', { name: 'Посчитать' }).click();
@@ -113,8 +106,7 @@ test.describe('Новые функции', () => {
     await sheet.getByRole('button', { name: 'Добавить в дневник' }).click();
     await page.getByRole('button', { name: 'Готово' }).click();
     await expect(page.getByTestId('meal-breakfast')).toContainText('Яйцо варёное');
-    const calls = await page.evaluate(() => (window as unknown as { __calls: { prompt: string; hasImages: boolean }[] }).__calls);
-    expect(calls[0]!.hasImages).toBe(false);
+    expect(calls[0]!.imageType).toBeNull();
     expect(calls[0]!.prompt).toContain('два яйца');
   });
 

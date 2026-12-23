@@ -310,11 +310,25 @@ describe('экспорт и импорт', () => {
     const backup = JSON.parse(JSON.stringify(await exportAll(db)));
     backup.tables.users.push({ id: 'не-uuid', displayName: '' });
     backup.tables.unknownTable = [{ a: 1 }];
-    const report = await importAll(db, backup, { mode: 'replace' });
+    const report = await importAll(db, backup, { mode: 'merge' });
     expect(report.imported.users).toBe(1);
     expect(report.rejected).toHaveLength(1);
     expect(report.skippedTables).toEqual(['unknownTable']);
     expect(await repos.users.get(user.id)).toBeDefined();
+  });
+
+  it('полная замена отклоняет неполные и повреждённые копии до очистки базы', async () => {
+    const user = await newUser();
+    const backup = await exportAll(db);
+    for (const tables of [
+      { users: backup.tables.users },
+      backup.tables,
+      { ...backup.tables, bodyMetrics: [{ id: 'битая строка' }] },
+    ]) {
+      await expect(importAll(db, { ...backup, tables }, { mode: 'replace' })).rejects.toThrow(/Текущие данные не изменены/);
+      expect(await repos.users.get(user.id)).toBeDefined();
+      expect((await exportAll(db)).tables).toEqual(backup.tables);
+    }
   });
 
   it('слияние: более свежая версия побеждает', async () => {

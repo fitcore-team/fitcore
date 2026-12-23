@@ -5,7 +5,7 @@ import { Button, Segmented } from '@/ui/components';
 import { DecimalInput } from '@/ui/forms';
 import { parseDecimal } from '../../profile/validation';
 import { MEAL_LABEL, MEAL_ORDER, scale, sum, type MealTypeKey } from '../calc';
-import { CANCELLED, PhotoError, compressImage, recognizeFood, recognizeText, type PhotoItem } from './recognize';
+import { PhotoError, compressImage, recognizeFood, recognizeText, type PhotoItem } from './recognize';
 
 const MEAL_OPTIONS = MEAL_ORDER.map((m) => ({ value: m, label: MEAL_LABEL[m] }));
 
@@ -72,7 +72,7 @@ export function PhotoFood({
         setNote(result.note);
         if (!result.items.length) setError(file ? 'Еду на снимке найти не удалось.' : 'Не удалось распознать еду по описанию.');
       } catch (e) {
-        if (ctl.signal.aborted || (e instanceof PhotoError && e.message === CANCELLED)) return;
+        if (ctl.signal.aborted) return;
         setRows([]);
         setNote(null);
         setError(e instanceof PhotoError ? e.message : 'Не удалось распознать. Попробуйте ещё раз.');

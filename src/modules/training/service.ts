@@ -41,6 +41,7 @@ export interface WorkoutView {
 }
 
 export interface NewRecord {
+  recordId: string;
   exerciseId: string;
   exerciseName: string;
   recordType: RecordPoint['recordType'];
@@ -412,12 +413,12 @@ export class TrainingService {
         const prev = before.get(b.exercise.id)?.[p.recordType]?.value ?? null;
         // первая тренировка с упражнением — это точка отсчёта, а не рекорд
         if (prev === null) continue;
-        newRecords.push({ exerciseId: b.exercise.id, exerciseName: b.exercise.name, recordType: p.recordType, value: p.value, previous: prev });
+        newRecords.push({ recordId: p.id, exerciseId: b.exercise.id, exerciseName: b.exercise.name, recordType: p.recordType, value: p.value, previous: prev });
       }
     }
 
     await this.bus.publish('WorkoutCompleted', { sessionId, totalVolumeKg: finalView.volumeKg, setsCount: finalView.workingSets }, { userId, localDate: session.localDate });
-    for (const r of newRecords) await this.bus.publish('PRAchieved', { recordId: sessionId, exerciseId: r.exerciseId }, { userId, localDate: session.localDate });
+    for (const r of newRecords) await this.bus.publish('PRAchieved', { recordId: r.recordId, exerciseId: r.exerciseId }, { userId, localDate: session.localDate });
 
     return {
       sessionId,
@@ -469,24 +470,27 @@ export class TrainingService {
   }
 
   /** Пересобирает таблицу рекордов упражнения из истории (производные данные). */
-  async recomputeRecords(userId: string, exerciseId: string): Promise<RecordPoint[]> {
+  async recomputeRecords(userId: string, exerciseId: string): Promise<(RecordPoint & { id: string })[]> {
     const exercise = await this.db.exercises.get(exerciseId);
     if (!exercise) return [];
     const timeline = await this.timelineFor(userId, exercise);
-    await atomic(this.db, this.bus, async () => {
+    return atomic(this.db, this.bus, async () => {
       // Меняем только то, что отличается: иначе каждая тренировка заново удаляла и создавала всю
       // историю рекордов, и база разрасталась квадратично.
       const old = await this.repos.personalRecords.where('[userId+exerciseId]', [userId, exerciseId]);
       const key = (r: { recordType: string; value: number; achievedAt: string; workoutSetId: string | null }) => `${r.recordType}|${r.value}|${r.achievedAt}|${r.workoutSetId}`;
       const wanted = new Set(timeline.map(key));
-      const have = new Set(old.map(key));
+      const have = new Map(old.map((record) => [key(record), record]));
       for (const r of old) if (!wanted.has(key(r))) await this.repos.personalRecords.softDelete(r.id);
+      const records: (RecordPoint & { id: string })[] = [];
       for (const p of timeline) {
-        if (have.has(key(p))) continue;
-        await this.repos.personalRecords.create({ userId, exerciseId, recordType: p.recordType, value: p.value, achievedAt: p.achievedAt, workoutSetId: p.workoutSetId });
+        const record = have.get(key(p)) ?? await this.repos.personalRecords.create({
+          userId, exerciseId, recordType: p.recordType, value: p.value, achievedAt: p.achievedAt, workoutSetId: p.workoutSetId,
+        });
+        records.push({ ...p, id: record.id });
       }
+      return records;
     });
-    return timeline;
   }
 
   /** Лучший расчётный максимум по тренировкам, новые первыми (для графиков и правил аналитики). */

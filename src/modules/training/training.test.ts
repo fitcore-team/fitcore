@@ -181,7 +181,14 @@ describe('TrainingService', () => {
     ]);
     await svc.updateSet(U, block.sets[0]!.id, { weightKg: 85, reps: 8, completed: true });
     await svc.updateSet(U, block.sets[1]!.id, { completed: true });
+    const recordEvents = vi.fn();
+    bus.on('PRAchieved', recordEvents);
     const sum = await svc.finish(U, s.id);
+    for (const event of recordEvents.mock.calls) {
+      const saved = await repos.personalRecords.get(event[0].payload.recordId);
+      expect(saved).toMatchObject({ exerciseId: bench });
+    }
+    expect(recordEvents).toHaveBeenCalledTimes(sum.newRecords.length);
     const types = sum.newRecords.map((r) => r.recordType).sort();
     expect(types).toEqual(['e1rm', 'max_volume_session', 'max_weight']);
     expect(sum.newRecords.find((r) => r.recordType === 'max_weight')).toMatchObject({ value: 85, previous: 80 });

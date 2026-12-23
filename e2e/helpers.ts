@@ -60,3 +60,28 @@ export async function goTo(page: Page, label: string) {
 export function num(text: string | null): number {
   return Number((text ?? '').replace(/[^\d,.-]/g, '').replace(',', '.'));
 }
+
+type FoodRecognitionReply = { items: unknown[]; note: string | null } | { status: number };
+
+export async function unlockFoodRecognition(page: Page) {
+  await page.getByRole('button', { name: 'Ввести код для распознавания еды' }).click();
+  await page.getByLabel('Код доступа к распознаванию').fill('test-code');
+  await page.getByRole('button', { name: 'Сохранить код' }).click();
+}
+
+export async function stubFoodRecognition(page: Page, replies: FoodRecognitionReply[]) {
+  const calls: { prompt: string; imageType: string | null }[] = [];
+  await page.route('**/__test/recognize-food', async (route) => {
+    const req = route.request();
+    expect(req.headers().authorization).toBe('Bearer test-code');
+    const form = await new Response(new Uint8Array(req.postDataBuffer() ?? []), {
+      headers: { 'Content-Type': req.headers()['content-type']! },
+    }).formData();
+    const image = form.get('image');
+    calls.push({ prompt: String(form.get('prompt')), imageType: image instanceof Blob ? image.type : null });
+    const reply = replies.shift();
+    if (!reply) throw new Error('Нет подготовленного ответа сервиса');
+    await route.fulfill('status' in reply ? { status: reply.status, json: { error: true } } : { json: reply });
+  });
+  return calls;
+}

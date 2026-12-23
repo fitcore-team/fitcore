@@ -1,7 +1,7 @@
 import type { z } from 'zod';
 import type { EventBus } from '../events/bus';
 import { nowIso } from '../time/dates';
-import { SCHEMA_VERSION, tableOf, type FitDB } from './database';
+import { SCHEMA_VERSION, V1_STORES, tableOf, type FitDB } from './database';
 import { TABLES, TABLE_NAMES, type TableName } from './tables';
 
 export const BACKUP_FORMAT = 'fitcore-backup';
@@ -39,7 +39,7 @@ export class BackupFormatError extends Error {
  * Загрузка резервной копии.
  *  - replace — база очищается и заполняется копией;
  *  - merge   — записи добавляются; при совпадении id побеждает более свежая (updatedAt).
- * Каждая строка проверяется по схеме; некорректные строки пропускаются и попадают в отчёт.
+ * При замене нужна полная копия без повреждённых строк. При объединении ошибки попадают в отчёт.
  * Всё выполняется одной транзакцией: при сбое база остаётся как была.
  */
 export async function importAll(
@@ -50,16 +50,19 @@ export async function importAll(
   if (!data || typeof data !== 'object') throw new BackupFormatError('Файл не является резервной копией');
   const backup = data as Partial<Backup>;
   if (backup.format !== BACKUP_FORMAT) throw new BackupFormatError('Неизвестный формат файла');
-  if (typeof backup.schemaVersion !== 'number' || backup.schemaVersion > SCHEMA_VERSION) {
+  if (typeof backup.schemaVersion !== 'number' || !Number.isInteger(backup.schemaVersion) || backup.schemaVersion < 1) {
+    throw new BackupFormatError('Неверная версия резервной копии');
+  }
+  if (backup.schemaVersion > SCHEMA_VERSION) {
     throw new BackupFormatError('Копия создана более новой версией приложения — обновите приложение');
   }
-  if (!backup.tables || typeof backup.tables !== 'object') throw new BackupFormatError('В копии нет данных');
+  if (!backup.tables || typeof backup.tables !== 'object' || Array.isArray(backup.tables)) throw new BackupFormatError('В копии нет данных');
 
   const report: ImportReport = { imported: {}, rejected: [], skippedTables: [] };
   const valid: Partial<Record<TableName, Record<string, unknown>[]>> = {};
 
   for (const [name, rows] of Object.entries(backup.tables)) {
-    if (!(name in TABLES)) {
+    if (!Object.hasOwn(TABLES, name)) {
       report.skippedTables.push(name);
       continue;
     }
@@ -79,9 +82,26 @@ export async function importAll(
 
   const total = Object.values(valid).reduce((a, rows) => a + rows.length, 0);
   if (total === 0) throw new BackupFormatError('В файле нет данных, которые можно восстановить. Текущие данные не изменены.');
-  // Замена стирает базу: копия без профиля оставила бы человека ни с чем
-  if (opts.mode === 'replace' && !valid.users?.length) {
-    throw new BackupFormatError('В файле нет профиля пользователя: копия неполная или повреждена. Текущие данные не изменены.');
+  if (opts.mode === 'replace') {
+    const expectedTables = backup.schemaVersion === 1 ? Object.keys(V1_STORES) : TABLE_NAMES;
+    const missingTable = expectedTables.some((name) => !Object.hasOwn(valid, name));
+    const activeProfiles = new Set(valid.userProfiles?.filter((row) => !row.deletedAt).map((row) => row.userId));
+    const missingProfile = !valid.users?.length || valid.users.some((row) => !row.deletedAt && !activeProfiles.has(row.id));
+    const duplicateKeys = Object.entries(valid).some(([name, rows]) => {
+      const key = name === 'appMeta' ? 'key' : 'id';
+      return new Set(rows.map((row) => row[key])).size !== rows.length;
+    });
+    const missingParents = ([
+      ['mealItems', 'mealId', 'meals'],
+      ['workoutExercises', 'sessionId', 'workoutSessions'],
+      ['workoutSets', 'workoutExerciseId', 'workoutExercises'],
+    ] as const).some(([child, foreignKey, parent]) => {
+      const ids = new Set(valid[parent]?.map((row) => row.id));
+      return valid[child]?.some((row) => !row.deletedAt && !ids.has(row[foreignKey]));
+    });
+    if (missingTable || missingProfile || report.rejected.length || duplicateKeys || missingParents) {
+      throw new BackupFormatError('Для полной замены нужна неповреждённая резервная копия FitCore. Текущие данные не изменены.');
+    }
   }
 
   await db.transaction('rw', TABLE_NAMES.map((n) => db.table(n)), async () => {

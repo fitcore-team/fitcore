@@ -80,6 +80,7 @@ test.describe('База данных: экспорт, очистка, восст
     await onboard(page, { name: 'Копия' });
     await page.goto('/profile');
     await expect.poll(async () => Number(await page.getByTestId('total-records').textContent())).toBeGreaterThan(5);
+
     const total = await page.getByTestId('total-records').textContent();
 
     // экспорт
@@ -92,6 +93,22 @@ test.describe('База данных: экспорт, очистка, восст
     expect(backup.format).toBe('fitcore-backup');
     expect(backup.tables.users[0].displayName).toBe('Копия');
     expect(backup.tables.nutritionTargets).toHaveLength(1);
+
+    // Неполная копия не должна заменять текущий профиль.
+    await page.getByTestId('import-input').setInputFiles({
+      name: 'incomplete.json',
+      mimeType: 'application/json',
+      buffer: Buffer.from(JSON.stringify({ ...backup, tables: { users: backup.tables.users } })),
+    });
+    await page.getByRole('button', { name: 'Заменить все данные' }).click();
+    const error = page.getByTestId('data-card').getByRole('status').filter({ hasText: 'Текущие данные не изменены' });
+    await expect(error).toBeVisible();
+    await page.getByText('Таблицы базы данных').click();
+    const count = (label: string) => page.getByTestId('data-card').locator('tr')
+      .filter({ has: page.locator('td', { hasText: new RegExp('^' + label + '$') }) }).locator('td.num');
+    await expect(count('Пользователи')).toHaveText('1');
+    await expect(count('Версии профиля')).toHaveText('1');
+    await expect(count('Нормы КБЖУ')).toHaveText('1');
 
     // удалить всё (двухшаговое подтверждение)
     await page.getByText('Опасная зона').click();
@@ -113,7 +130,6 @@ test.describe('База данных: экспорт, очистка, восст
     // аналитика пересчитывает в фоне, поэтому общее число записей может быть чуть больше
     await expect.poll(async () => Number(await page.getByTestId('total-records').textContent())).toBeGreaterThanOrEqual(Number(total));
     await page.getByText('Таблицы базы данных').click();
-    const count = (label: string) => page.getByTestId('data-card').locator('tr').filter({ has: page.locator('td', { hasText: new RegExp(`^${label}$`) }) }).locator('td.num');
     await expect(count('Пользователи')).toHaveText('1');
     await expect(count('Нормы КБЖУ')).toHaveText('1');
     await expect(count('Версии профиля')).toHaveText('1');

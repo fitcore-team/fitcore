@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { Per100 } from '../calc';
 import { MAX_GRAMS } from '../service';
-import { remoteFoodEnabled, requestFoodRecognition } from './remote';
+import { requestFoodRecognition } from './remote';
 
 export interface PhotoItem {
   name: string;
@@ -72,39 +72,6 @@ export function buildPrompt(hint: string, description?: string): string {
   ].join('\n');
 }
 
-interface SampleApi {
-  json(input: string, options: { images?: Blob[]; signal?: AbortSignal; modelTier: 'default'; cache: false }): Promise<unknown>;
-  limits(): Promise<{ images?: unknown }>;
-}
-
-declare global {
-  interface Window {
-    claude?: { use(name: string): Promise<unknown> };
-  }
-}
-
-let sampleApi: Promise<SampleApi | null> | null = null;
-
-function loadSample(): Promise<SampleApi | null> {
-  sampleApi ??= (async () => {
-    if (!window.claude) return null;
-    try {
-      const api = (await window.claude.use('sample')) as SampleApi | null;
-      if (!api) return null;
-      const limits = await api.limits().catch(() => null);
-      return limits?.images ? api : null;
-    } catch {
-      return null;
-    }
-  })();
-  return sampleApi;
-}
-
-/** Можно ли здесь распознавать фото. Разрешения не запрашивает. */
-export async function photoAvailable(): Promise<boolean> {
-  return remoteFoodEnabled || (await loadSample()) !== null;
-}
-
 const MAX_SIDE = 1280;
 
 /** Уменьшает снимок для отправки с учётом ориентации EXIF. */
@@ -128,47 +95,22 @@ export async function compressImage(file: Blob): Promise<Blob> {
 
 const MANUAL = 'Пока можно внести еду вручную через поиск.';
 
-const ERROR_TEXT: Record<string, string> = {
-  not_granted: `Для распознавания нужно разрешить приложению обращаться к Claude. ${MANUAL}`,
-  sampling_disabled: `Claude недоступен для этого аккаунта. ${MANUAL}`,
-  images_unavailable: `Здесь нельзя отправлять изображения. ${MANUAL}`,
-  session_expired: 'Сессия истекла: войдите в claude.ai заново и повторите.',
-  rate_limited: `Слишком много запросов или исчерпан лимит Claude. Попробуйте позже. ${MANUAL}`,
-  image_rejected: 'Этот снимок не подошёл. Попробуйте другой.',
-  refused: `Claude отказался обрабатывать этот снимок. ${MANUAL}`,
-};
-
-/** Отменённый запрос (закрыли окно, распознали заново): показывать нечего. */
-export const CANCELLED = 'cancelled';
-
 export function recognizeFood(image: Blob, hint: string, signal?: AbortSignal): Promise<Recognition> {
-  return ask(buildPrompt(hint), [image], signal);
+  return ask(buildPrompt(hint), image, signal);
 }
 
 export function recognizeText(description: string, hint: string, signal?: AbortSignal): Promise<Recognition> {
   return ask(buildPrompt(hint, description), undefined, signal);
 }
 
-async function ask(prompt: string, images: Blob[] | undefined, signal?: AbortSignal): Promise<Recognition> {
-  if (remoteFoodEnabled) {
-    try {
-      return parseRecognition(await requestFoodRecognition(prompt, images?.[0], signal));
-    } catch (error) {
-      const message = error instanceof Error && !(error instanceof TypeError) && !(error instanceof SyntaxError)
-        ? error.message
-        : 'Не удалось связаться с сервисом распознавания.';
-      throw new PhotoError(`${message} ${MANUAL}`);
-    }
-  }
-  const api = await loadSample();
-  if (!api) throw new PhotoError(`Распознавание здесь недоступно. ${MANUAL}`);
-  let raw: unknown;
+async function ask(prompt: string, image: Blob | undefined, signal?: AbortSignal): Promise<Recognition> {
   try {
-    raw = await api.json(prompt, { ...(images ? { images } : {}), signal, modelTier: 'default', cache: false });
-  } catch (e) {
-    const code = (e as { code?: string } | null)?.code ?? '';
-    if (code === CANCELLED) throw new PhotoError(CANCELLED);
-    throw new PhotoError(ERROR_TEXT[code] ?? 'Не удалось распознать. Попробуйте ещё раз.');
+    return parseRecognition(await requestFoodRecognition(prompt, image, signal));
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    const message = error instanceof Error && !(error instanceof TypeError) && !(error instanceof SyntaxError)
+      ? error.message
+      : 'Не удалось связаться с сервисом распознавания.';
+    throw new PhotoError(message + ' ' + MANUAL);
   }
-  return parseRecognition(raw);
 }

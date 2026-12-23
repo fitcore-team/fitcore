@@ -245,7 +245,7 @@ erDiagram
 **Insights**
 | Поле | Тип | Описание |
 |---|---|---|
-| ruleId | string | какое правило сработало (`stall_detected`, `low_protein`, …) |
+| ruleId | string | какое правило сработало (`stall`, `low_protein`, …) |
 | category | enum | `nutrition` / `training` / `progress` / `recovery` / `data_quality` |
 | severity | enum | `info` / `suggestion` / `warning` |
 | title, message | string | |

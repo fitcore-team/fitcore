@@ -44,6 +44,8 @@ const ACTION_LABELS = { create: 'создано', update: 'изменено', de
 /** Импорт резервной копии: выбор файла → выбор режима → отчёт. */
 export function ImportControl({ onDone, label = 'Импорт из файла' }: { onDone?: () => void; label?: string }) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const importing = useRef(false);
+  const [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<{ name: string; data: unknown } | null>(null);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
 
@@ -60,7 +62,9 @@ export function ImportControl({ onDone, label = 'Импорт из файла' }
   }
 
   async function run(mode: 'replace' | 'merge') {
-    if (!pending) return;
+    if (!pending || importing.current) return;
+    importing.current = true;
+    setBusy(true);
     try {
       const report = await importAll(db, pending.data, { mode, bus });
       await seedReference(); // копия могла быть сделана со старыми справочниками
@@ -71,13 +75,15 @@ export function ImportControl({ onDone, label = 'Импорт из файла' }
     } catch (e) {
       setMessage({ kind: 'error', text: e instanceof Error ? e.message : 'Ошибка импорта' });
     } finally {
+      importing.current = false;
+      setBusy(false);
       setPending(null);
     }
   }
 
   return (
     <>
-      <Button icon="upload" variant="secondary" onClick={() => fileRef.current?.click()}>
+      <Button icon="upload" variant="secondary" disabled={busy} onClick={() => fileRef.current?.click()}>
         {label}
       </Button>
       <input
@@ -94,13 +100,13 @@ export function ImportControl({ onDone, label = 'Импорт из файла' }
             Файл <strong>{pending.name}</strong>. Как загрузить?
           </p>
           <div className="btn-row">
-            <Button variant="danger" onClick={() => run('replace')}>
+            <Button variant="danger" disabled={busy} onClick={() => run('replace')}>
               Заменить все данные
             </Button>
-            <Button variant="secondary" onClick={() => run('merge')}>
+            <Button variant="secondary" disabled={busy} onClick={() => run('merge')}>
               Объединить
             </Button>
-            <Button variant="ghost" onClick={() => setPending(null)}>
+            <Button variant="ghost" disabled={busy} onClick={() => setPending(null)}>
               Отмена
             </Button>
           </div>

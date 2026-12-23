@@ -30,8 +30,16 @@
     "@vitejs/plugin-react": "^6.2.1",
     "fake-indexeddb": "^6.2.7",
     "typescript": "^7.0.2",
-    "vite": "^8.3.6",
+    "vite": "8.3.7",
     "vite-plugin-pwa": "^2.0.0",
     "vitest": "^5.1.0"
+  },
+  "overrides": {
+    "cross-spawn": "7.1.2",
+    "workbox-build": {
+      "glob": "14.0.6",
+      "minimatch": "11.0.22"
+    },
+    "terser": "5.51.3"
   }
 }

@@ -8,4 +8,3 @@ playwright-report
 .DS_Store
 .dev.vars*
 .wrangler/
-/.claude/
